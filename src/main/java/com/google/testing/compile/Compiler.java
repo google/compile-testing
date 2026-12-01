@@ -34,12 +34,16 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import javax.annotation.processing.Processor;
-import javax.tools.DiagnosticCollector;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticListener;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaCompiler.CompilationTask;
 import javax.tools.JavaFileObject;
@@ -180,8 +184,11 @@ public abstract class Compiler {
    * @return the results of the compilation
    */
   public final Compilation compile(Iterable<? extends JavaFileObject> files) {
-    DiagnosticCollector<JavaFileObject> diagnosticCollector = new DiagnosticCollector<>();
-    try (StandardJavaFileManager standardFileManager = standardFileManager(diagnosticCollector);
+    List<Diagnostic<? extends JavaFileObject>> diagnostics =
+        Collections.synchronizedList(new ArrayList<>());
+    DiagnosticListener<JavaFileObject> diagnosticListener =
+        diagnostic -> diagnostics.add(new CopiedDiagnostic(diagnostic));
+    try (StandardJavaFileManager standardFileManager = standardFileManager(diagnosticListener);
         InMemoryJavaFileManager fileManager = new InMemoryJavaFileManager(standardFileManager)) {
       fileManager.addSourceFiles(files);
       classPath().ifPresent(path -> setLocation(fileManager, StandardLocation.CLASS_PATH, path));
@@ -194,19 +201,14 @@ public abstract class Compiler {
               .getTask(
                   null, // use the default because old versions of javac log some output on stderr
                   fileManager,
-                  diagnosticCollector,
+                  diagnosticListener,
                   options(),
                   ImmutableSet.<String>of(),
                   files);
       task.setProcessors(processors());
       boolean succeeded = task.call();
       Compilation compilation =
-          new Compilation(
-              this,
-              files,
-              succeeded,
-              diagnosticCollector.getDiagnostics(),
-              fileManager.getOutputFiles());
+          new Compilation(this, files, succeeded, diagnostics, fileManager.getOutputFiles());
       if (compilation.status().equals(Status.FAILURE) && compilation.errors().isEmpty()) {
         throw new CompilationFailureException(compilation);
       }
@@ -217,8 +219,88 @@ public abstract class Compiler {
   }
 
   private StandardJavaFileManager standardFileManager(
-      DiagnosticCollector<JavaFileObject> diagnosticCollector) {
-    return javaCompiler().getStandardFileManager(diagnosticCollector, Locale.getDefault(), UTF_8);
+      DiagnosticListener<JavaFileObject> diagnosticListener) {
+    return javaCompiler().getStandardFileManager(diagnosticListener, Locale.getDefault(), UTF_8);
+  }
+
+  /**
+   * A detached copy of a {@link Diagnostic} whose message and string representation are eagerly
+   * formatted before the compiler and its {@link StandardJavaFileManager} are closed.
+   */
+  private static final class CopiedDiagnostic implements Diagnostic<JavaFileObject> {
+    private final Kind kind;
+    private final @Nullable JavaFileObject source;
+    private final long position;
+    private final long startPosition;
+    private final long endPosition;
+    private final long lineNumber;
+    private final long columnNumber;
+    private final @Nullable String code;
+    private final String message;
+    private final String formatted;
+
+    CopiedDiagnostic(Diagnostic<? extends JavaFileObject> delegate) {
+      this.kind = delegate.getKind();
+      this.source = delegate.getSource();
+      this.position = delegate.getPosition();
+      this.startPosition = delegate.getStartPosition();
+      this.endPosition = delegate.getEndPosition();
+      this.lineNumber = delegate.getLineNumber();
+      this.columnNumber = delegate.getColumnNumber();
+      this.code = delegate.getCode();
+      this.message = delegate.getMessage(Locale.getDefault());
+      this.formatted = delegate.toString();
+    }
+
+    @Override
+    public Kind getKind() {
+      return kind;
+    }
+
+    @Override
+    public @Nullable JavaFileObject getSource() {
+      return source;
+    }
+
+    @Override
+    public long getPosition() {
+      return position;
+    }
+
+    @Override
+    public long getStartPosition() {
+      return startPosition;
+    }
+
+    @Override
+    public long getEndPosition() {
+      return endPosition;
+    }
+
+    @Override
+    public long getLineNumber() {
+      return lineNumber;
+    }
+
+    @Override
+    public long getColumnNumber() {
+      return columnNumber;
+    }
+
+    @Override
+    public @Nullable String getCode() {
+      return code;
+    }
+
+    @Override
+    public String getMessage(@Nullable Locale locale) {
+      return message;
+    }
+
+    @Override
+    public String toString() {
+      return formatted;
+    }
   }
 
   @VisibleForTesting

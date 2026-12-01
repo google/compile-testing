@@ -43,6 +43,7 @@ import javax.annotation.processing.Processor;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.TypeElement;
+import javax.naming.NamingEnumeration;
 import javax.tools.FileObject;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaCompiler.CompilationTask;
@@ -303,6 +304,26 @@ public final class CompilerTest {
             .withOptions("--release", "8")
             .compile(JavaFileObjects.forSourceString("HelloWorld", "final class HelloWorld {}"));
     assertThat(compilation).succeeded();
+  }
+
+  public static class WithNamingEnumeration {
+    public WithNamingEnumeration(NamingEnumeration<String> x) {}
+  }
+
+  // Regression test for https://bugs.openjdk.org/browse/JDK-8398523
+  @Test
+  public void diagnosticMessageAfterClose() {
+    Compilation compilation =
+        javac()
+            .compile(
+                JavaFileObjects.forSourceLines(
+                    "Test",
+                    "import " + WithNamingEnumeration.class.getCanonicalName() + ";",
+                    "class Test {",
+                    "  Object f = new WithNamingEnumeration();",
+                    "}"));
+    assertThat(compilation).failed();
+    assertThat(compilation).hadErrorContaining("actual and formal argument lists differ in length");
   }
 
   static boolean isJdk9OrLater() {

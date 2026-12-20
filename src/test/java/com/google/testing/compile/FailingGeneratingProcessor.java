@@ -16,8 +16,15 @@
 
 package com.google.testing.compile;
 
+import static javax.tools.StandardLocation.SOURCE_OUTPUT;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.util.Set;
 import javax.annotation.processing.AbstractProcessor;
+import javax.annotation.processing.Filer;
 import javax.annotation.processing.Messager;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -36,6 +43,15 @@ final class FailingGeneratingProcessor extends AbstractProcessor {
   public synchronized void init(ProcessingEnvironment processingEnv) {
     delegate.init(processingEnv);
     this.messager = processingEnv.getMessager();
+    Filer filer = processingEnv.getFiler();
+    try (Writer xml = filer.createResource(SOURCE_OUTPUT, "test", "config.xml").openWriter();
+        OutputStream binary =
+            filer.createResource(SOURCE_OUTPUT, "test", "data.bin").openOutputStream()) {
+      xml.write("<config/>");
+      binary.write(0xff);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   @Override

@@ -172,9 +172,16 @@ final class InMemoryJavaFileManager extends ForwardingStandardJavaFileManager {
     }
   }
 
+  // A resource's file name does not tell us whether its contents are text.
+  static boolean wasWrittenWithWriter(JavaFileObject file) {
+    return file instanceof InMemoryJavaFileObject
+        && ((InMemoryJavaFileObject) file).writtenWithWriter;
+  }
+
   private static final class InMemoryJavaFileObject extends SimpleJavaFileObject
       implements JavaFileObject {
     private long lastModified = 0L;
+    private boolean writtenWithWriter;
     private Optional<ByteSource> data = Optional.empty();
 
     InMemoryJavaFileObject(URI uri) {
@@ -197,6 +204,7 @@ final class InMemoryJavaFileManager extends ForwardingStandardJavaFileManager {
         public void close() throws IOException {
           super.close();
           data = Optional.of(ByteSource.wrap(toByteArray()));
+          writtenWithWriter = false;
           lastModified = System.currentTimeMillis();
         }
       };
@@ -229,6 +237,7 @@ final class InMemoryJavaFileManager extends ForwardingStandardJavaFileManager {
           super.close();
           data =
               Optional.of(ByteSource.wrap(toString().getBytes(Charset.defaultCharset())));
+          writtenWithWriter = true;
           lastModified = System.currentTimeMillis();
         }
       };
@@ -242,6 +251,7 @@ final class InMemoryJavaFileManager extends ForwardingStandardJavaFileManager {
     @Override
     public boolean delete() {
       this.data = Optional.empty();
+      this.writtenWithWriter = false;
       this.lastModified = 0L;
       return true;
     }

@@ -87,7 +87,7 @@ public final class CompilationSubject extends Subject {
     Compilation actual = actualNotNull();
     if (actual.status().equals(FAILURE)) {
       failWithoutActual(
-          simpleFact(actual.describeFailureDiagnostics() + actual.describeGeneratedSourceFiles()));
+          simpleFact(actual.describeFailureDiagnostics() + actual.describeGeneratedFiles()));
     }
   }
 
@@ -103,7 +103,7 @@ public final class CompilationSubject extends Subject {
       failWithoutActual(
           simpleFact(
               "Compilation was expected to fail, but contained no errors.\n\n"
-                  + actualNotNull().describeGeneratedSourceFiles()));
+                  + actualNotNull().describeGeneratedFiles()));
     }
   }
 

@@ -107,6 +107,9 @@ public class CompilationSubjectTest {
           "Compilation produced the following diagnostics:\n");
       assertThat(expected.getMessage()).contains(FailingGeneratingProcessor.GENERATED_CLASS_NAME);
       assertThat(expected.getMessage()).contains(FailingGeneratingProcessor.GENERATED_SOURCE);
+      assertThat(expected.getMessage()).contains("config.xml");
+      assertThat(expected.getMessage()).contains("<config/>");
+      assertThat(expected.getMessage()).doesNotContain("data.bin");
     }
 
     @Test
